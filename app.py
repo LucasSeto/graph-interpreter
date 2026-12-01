@@ -3,6 +3,7 @@ import hashlib
 import io
 from pathlib import Path
 
+import matplotlib.pyplot as plt
 import streamlit as st
 import streamlit.components.v1 as components
 import pytesseract
@@ -12,6 +13,8 @@ from calibration import AxisCalibration, default_calibration_points, pixel_to_da
 from data_export import build_csv, build_series_csv, build_single_series_csv
 from series_detection import detect_color_series, read_legend_names
 
+
+DETECTION_SIGNATURE_VERSION = 11
 
 image_click_component = components.declare_component(
     "graph_image_click",
@@ -337,12 +340,20 @@ if image_file is not None:
             st.caption("No data points selected yet.")
 
         if calibration is not None:
-            st.subheader("3. Detect colored data sets")
+            st.subheader("3. Detect data sets")
             st.write(
-                "Detect differently colored lines or scatter series inside "
-                "the calibrated plot area. For best results, place the x-axis "
-                "references at the lower-left and lower-right plot edges and "
-                "the y-axis references at the lower-left and upper-left edges. "
+                "Detect visibly distinct colored or grayscale lines and "
+                "scatter series inside the calibrated plot area. For best "
+                "results, note that repeated background grid lines are "
+                "filtered out; one- or two-point detections are also omitted "
+                "when a continuous trace is detected. Place the x-axis "
+                "references at the lower-left and lower-right plot edges. "
+                "When a dark right plot border is visible, detection can "
+                "extend past the second x reference to include the full trace. "
+                "The y-axis references define the value scale; when a dark "
+                "top plot border is visible, detection can extend above the "
+                "second y reference to include higher peaks. A slight skew is "
+                "supported. "
                 "Review the detected traces, rename or exclude them, then "
                 "export the selected series together."
             )
@@ -350,8 +361,12 @@ if image_file is not None:
                 (role, tuple(calibration_points[role]))
                 for role in ("x_start", "x_end", "y_start", "y_end")
             )
+            detection_signature = (
+                DETECTION_SIGNATURE_VERSION,
+                marker_signature,
+            )
             if st.button(
-                "Detect colored data sets",
+                "Detect data sets",
                 key=f"detect-series-{input_generation}",
             ):
                 try:
@@ -381,7 +396,9 @@ if image_file is not None:
                         }
                         for index, candidate in enumerate(candidates)
                     ]
-                    st.session_state.series_detection_signature = marker_signature
+                    st.session_state.series_detection_signature = (
+                        detection_signature
+                    )
                     st.session_state.series_detection_generation += 1
                     st.session_state.legend_ocr_available = ocr_available
 
@@ -389,15 +406,15 @@ if image_file is not None:
             if (
                 detected_series
                 and st.session_state.get("series_detection_signature")
-                != marker_signature
+                != detection_signature
             ):
                 st.warning(
-                    "Calibration markers changed since detection. Detect the "
-                    "series again to match the current plot area."
+                    "The plot calibration or detection logic changed since "
+                    "detection. Detect the series again to refresh the results."
                 )
             elif not detected_series and st.session_state.get(
                 "series_detection_signature"
-            ) == marker_signature:
+            ) == detection_signature:
                 st.warning(
                     "No distinct colored traces were found. Check the "
                     "calibration markers or continue with click-to-add points."
@@ -405,6 +422,7 @@ if image_file is not None:
             elif detected_series:
                 detection_generation = st.session_state.series_detection_generation
                 series_for_export = []
+                series_for_preview = []
                 overlay = image.copy()
                 overlay_draw = ImageDraw.Draw(overlay)
                 invalid_names = False
@@ -471,11 +489,51 @@ if image_file is not None:
                         series_for_export.append(
                             {"name": name, "points": data}
                         )
+                        series_for_preview.append(
+                            {
+                                "name": name or series["name"],
+                                "color": series["color"],
+                                "points": data,
+                            }
+                        )
 
                 with st.expander("Review detected traces"):
+                    if series_for_preview:
+                        figure, axes = plt.subplots(figsize=(10, 5))
+                        for item in series_for_preview:
+                            axes.plot(
+                                [point["x"] for point in item["points"]],
+                                [point["y"] for point in item["points"]],
+                                color=item["color"],
+                                linewidth=1.5,
+                                marker=".",
+                                markersize=0.75,
+                                label=item["name"],
+                            )
+                        axes.set_xlabel(x_axis_name.strip())
+                        axes.set_ylabel(y_axis_name.strip())
+                        axes.set_xscale(
+                            "log"
+                            if calibration["x_axis"].scale == "logarithmic"
+                            else "linear"
+                        )
+                        axes.set_yscale(
+                            "log"
+                            if calibration["y_axis"].scale == "logarithmic"
+                            else "linear"
+                        )
+                        axes.grid(True, alpha=0.25)
+                        axes.legend()
+                        figure.tight_layout()
+                        st.pyplot(figure, width="stretch")
+                        plt.close(figure)
+                    else:
+                        st.info("Include at least one series to plot its data.")
+
+                with st.expander("Show detections on source image"):
                     st.image(
                         overlay,
-                        caption="Colored markers show the detected trace pixels.",
+                        caption="Markers show detected trace pixels.",
                         width="stretch",
                     )
 

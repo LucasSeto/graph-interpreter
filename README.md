@@ -10,6 +10,8 @@ The app extracts data points from a graph image in two steps:
    it. Four labeled calibration markers appear near the image
    corners: the first x/y references start at the lower-left, the second x
    reference at the lower-right, and the second y reference at the upper-left.
+   The four references define both axis directions, so slight skew is
+   supported.
    Drag them onto the graph's known axis points. A marker's tip shows its exact
    location as you drag; x-axis tips face up, and y-axis tips face right. Enter
    the corresponding known values (they do not need to start at zero) and
@@ -23,17 +25,27 @@ The app extracts data points from a graph image in two steps:
    below the table and choose **Remove selected point** to remove it. The CSV's
    first row contains the data set name, and its second row contains column
    headers using the names given to the axes.
-3. After calibration, choose **Detect colored data sets** to identify colored
-   lines or scatter series in the calibrated plot area. Review the marked
-   trace pixels, rename or exclude detected series, and export the selected
-   series together. Legend text is recognized locally when Tesseract is
-   installed; otherwise, enter the series names yourself. Detection separates
-   visibly distinct colors; grayscale traces and same-colored overlapping
-   series still need the existing click-to-add workflow. Download each
-   selected series as its own CSV (series name, two axis headers, and two
-   columns of points), or export selected series together. For best results,
-   place X1 and X2 at the lower-left and lower-right plot edges and Y1 and Y2
-   at the lower-left and upper-left plot edges.
+3. After calibration, choose **Detect data sets** to identify visibly distinct
+   colored or grayscale lines and scatter series in the calibrated plot area.
+   Review the calibrated data in a Matplotlib plot or inspect the marked trace
+   pixels on the source image, rename or exclude detected series, and export
+   the selected series together. Repeated, aligned colored legend swatches
+   and their rows are excluded from both colored and grayscale detection;
+   framed chart callouts are also ignored.
+   Legend text is recognized locally when Tesseract is installed; otherwise,
+   enter the series names yourself.
+   Regular, evenly spaced background grid lines are filtered out. Detection
+   separates visibly distinct colors or grayscale shades; same-color
+   overlapping series still need the existing click-to-add workflow. When a
+   continuous trace is detected, one- or two-point detections are omitted as
+   likely artifacts. Download
+   each selected series as its own CSV (series name, two axis headers, and two
+   columns of points), or export selected series together. Place X1 and X2 at
+   the lower-left and lower-right plot edges. When a dark right plot border is
+   visible, detection can extend beyond X2 to that border. Y1 and Y2 calibrate
+   the vertical scale; when a dark top plot border is visible, detection can
+   extend above Y2 to that border. Without a detectable border, the second
+   reference remains the detection limit.
 
 ### Run the app on Windows
 
